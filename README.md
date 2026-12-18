@@ -98,3 +98,17 @@ Fixture creates a 30–50 second synthetic technical MP4 locally under the priva
 - 9 unit tests cover request guards, exact duplicate detection, unavailable assets, retries, review gates, reserve/confirm, single-worker lock and cue length.
 - Rendered and visually sampled a 38.416-second 1080×1920 H.264/AAC 30fps synthetic fixture. Full decode passed; signal RMS -15.53 dBFS / peak -5.60 dBFS.
 - Actual Pixabay requests, local Kokoro model, official logo, stock footage commercial rights, true pronunciation, Google Drive synchronization and Metricool upload are **not tested** in this isolated host. A production run must pass real review before it is publishable.
+
+## Upbeat “DID YOU KNOW?!” format (V2)
+
+Requests with `"style":"did_you_know_v2"` must begin the narration with "Did you know", contain 7–12 brief scenes, use hard cuts, and include `required_tags` for each stock-footage query. Optional `exclude_tags` block irrelevant footage; animated/cartoon tags are filtered. Upload these requests inside the private `Requests/V2/` subfolder: old workers do not consume this nested queue. The upgraded worker consumes both queues. Use a fresh script and job ID to replace rejected videos; do not reuse their footage.
+
+V2 generates each full scene in one local Kokoro call for more fluid phrasing, instead of synthesizing arbitrary eight-word chunks. It uses Kokoro English token timestamps for short captions, checks the reconstructed caption wording against the script, animates the opening headline, and makes hard cuts. Spell numbers/acronyms out in narration. Optional private config settings: `energetic_speed` (default 1.16, clipped to 1.0–1.3) and `energetic_voice` (defaults to existing configured cached voice). Only use voices already cached locally; no paid model or download is added. Actual audio still requires listening and approval; token alignment does not verify pronunciation or voice expressiveness. Tag filters are not visual proof; reject irrelevant or incorrectly labelled footage. No background music is added unless a separately approved, properly licensed track is available and integrated. The existing template and classic queue remain supported.
+
+To activate a revision on a running Windows studio, stop the worker with Ctrl+C while idle, then in the existing clone:
+```powershell
+cd "$HOME\melon-video-studio"
+git pull
+py -3.11 launch.py
+```
+Do not reset the database or launch a second worker. Keep the private config, assets and key private. Review V2 exports before publication. Technical validation and mock timestamp tests do not certify real-world narration quality.
