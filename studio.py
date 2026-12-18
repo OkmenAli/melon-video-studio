@@ -312,7 +312,7 @@ def check_video(p):
     info=probe(p); streams=info['streams']; v=next((s for s in streams if s['codec_type']=='video'),{}); a=next((s for s in streams if s['codec_type']=='audio'),{})
     d=float(info['format']['duration'])
     from fractions import Fraction
-    if (v.get('width'),v.get('height'),v.get('codec_name'),v.get('pix_fmt'))!=(1080,1920,'h264','yuv420p') or Fraction(v.get('avg_frame_rate','0/1'))!=30 or a.get('codec_name')!='aac' or not 30<=d<=50: raise Blocked('Video format/duration failed QC')
+    if (v.get('width'),v.get('height'),v.get('codec_name'),v.get('pix_fmt'))!=(1080,1920,'h264','yuv420p') or Fraction(v.get('avg_frame_rate','0/1'))!=30 or a.get('codec_name')!='aac' or not 30<=d<=80: raise Blocked('Video format/duration failed QC')
     run(['ffmpeg','-v','error','-xerror','-i',p,'-f','null','-'],timeout=300)
     pcm=subprocess.run(['ffmpeg','-v','error','-i',str(p),'-vn','-f','s16le','-ac','1','-ar','16000','-'],capture_output=True,timeout=300,check=True).stdout
     import array, math
@@ -356,7 +356,7 @@ def render(studio,r,j,work,fixture=False):
         if scene.get('transition','fade')=='fade': filters+=',fade=t=in:st=0:d=0.10'
         ff_local(work,*inp,'-i',narration,'-vf',filters,'-map','0:v:0','-map','1:a:0','-af','apad,alimiter=limit=0.90','-t',str(seconds),'-c:v','libx264','-preset','ultrafast' if fixture else 'fast','-crf','21','-pix_fmt','yuv420p','-c:a','aac','-ar','48000','-ac','1','-b:a','128k',seg)
         segments.append(seg)
-    if not 28<=total<=48: raise Blocked(f'Narration total {total:.1f}s outside 28–48 seconds before outro')
+    if not 28<=total<=78: raise Blocked(f'Narration total {total:.1f}s outside 28–78 seconds before outro')
     outro=work/'outro.mp4'; outro_ass=work/'outro.ass'
     subtitle_file(outro_ass,{'headline':'TECHNICAL TEST' if fixture else 'KNOW YOUR FOOD.'},[],2,'Not for publication' if fixture else 'Follow @themelon.app',fixture)
     bg=['-f','lavfi','-i','color=c=0x10281b:s=1080x1920:r=30:d=2']
