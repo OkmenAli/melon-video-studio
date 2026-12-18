@@ -63,6 +63,16 @@ def validate(r):
     if not 65<=len(r['narration_script'].split())<=155: raise Blocked('Narration should be 65–155 words')
     if r.get('research_verified') is not True: raise Blocked('Research verification required')
     if r.get('ai_disclosure') is not True: raise Blocked('Synthetic narration disclosure required')
+    if r.get('style') == 'did_you_know_v2':
+        if not scenes[0]['narration'].lower().startswith('did you know'):
+            raise Blocked('Start with Did you know?!')
+        if not 7<=len(scenes)<=12: raise Blocked('Upbeat style requires 7–12 scenes')
+        for scene in scenes:
+            if scene.get('transition')!='cut': raise Blocked('Upbeat style requires hard cuts')
+            if scene.get('query') and not scene.get('required_tags'): raise Blocked('Explicit relevant footage tags required')
+            for field in ('required_tags','exclude_tags'):
+                tags=scene.get(field,[])
+                if not isinstance(tags,list) or len(tags)>16 or any(not isinstance(t,str) or not t.strip() or len(t)>40 for t in tags): raise Blocked('Invalid footage tag constraint')
     return r
 
 def identity(r):
@@ -93,6 +103,29 @@ def words(text):
             n=min(8,len(w)); chunks.append(' '.join(w[:n])); w=w[n:]
     return chunks
 
+def timed_cues(tokens, seconds):
+    # Kokoro English token timestamps; never estimate timing from word count.
+    chunks=[]; words=[]; start=None; end=None
+    for token in tokens:
+        txt=str(getattr(token,'text',''))
+        a=getattr(token,'start_ts',None); b=getattr(token,'end_ts',None)
+        if not txt: continue
+        if a is None or b is None:
+            if txt.strip() and re.search(r'\w',txt): raise Blocked('Narration word alignment unavailable')
+            if words: words[-1]+=txt
+            continue
+        a=max(0,min(seconds,float(a))); b=max(a,min(seconds,float(b)))
+        if start is None: start=a
+        end=b
+        words.append(txt+str(getattr(token,'whitespace','') or ''))
+        joined=''.join(words).strip()
+        if (len(joined.split())>=4 and getattr(token,'whitespace','')) or re.search(r'[.!?]$',joined):
+            if end>start: chunks.append((start,end,joined))
+            words=[]; start=None
+    if words and start is not None and end>start: chunks.append((start,end,''.join(words).strip()))
+    if not chunks or any(e<=a for a,e,_ in chunks): raise Blocked('No accurate narration timestamps')
+    return chunks
+
 class Voice:
     def __init__(self,cfg):
         # No credit-based voice services. Local weights must already be cached.
@@ -102,7 +135,26 @@ class Voice:
             import soundfile, numpy
             self.pipe=KPipeline(lang_code='a'); self.sf=soundfile; self.np=numpy
         except Exception: raise Blocked('Local Kokoro voice/model unavailable; install and cache locally first')
-        self.voice=cfg.get('voice','af_heart'); self.speed=float(cfg.get('speed',1.08))
+        self.cfg=cfg; self.voice=cfg.get('voice','af_heart'); self.speed=float(cfg.get('speed',1.08))
+    def synth_timed(self,text,path,hook=False):
+        # Whole-scene synthesis for continuous prosody; free local cached voice.
+        try:
+            speed=float(self.cfg.get('energetic_speed',1.16))
+            voice=self.cfg.get('energetic_voice',self.voice)
+            results=list(self.pipe(text,voice=voice,speed=max(1.0,min(1.3,speed+(.04 if hook else 0)))))
+            if len(results)!=1 or results[0].audio is None or not results[0].tokens:
+                raise Blocked('Continuous narration with timestamps unavailable')
+            result=results[0]; samples=self.np.asarray(result.audio)
+            if samples.size==0: raise Blocked('Empty narration')
+            self.sf.write(str(path),samples,24000)
+            seconds=len(samples)/24000
+            cues=timed_cues(result.tokens,seconds)
+            norm=lambda t: ''.join(re.findall(r'\w+',t.casefold()))
+            if norm(' '.join(t for _,_,t in cues))!=norm(text):
+                raise Blocked('Narration alignment text mismatch; spell out numerals and abbreviations')
+            return seconds,cues
+        except Blocked: raise
+        except Exception: raise Blocked('Energetic local narration or timestamp extraction failed')
     def synth(self,text,path):
         try:
             a=[x.audio for x in self.pipe(text,voice=self.voice,speed=self.speed) if x.audio is not None]
@@ -145,7 +197,7 @@ class Studio:
             if c.rowcount: self.log(j,'queued')
         return j
     def ingest(self):
-        for p in sorted((self.shared/'Requests').glob('*.json')):
+        for p in sorted(list((self.shared/'Requests').glob('*.json'))+list((self.shared/'Requests'/'V2').glob('*.json'))):
             # Stable result keyed by file content; never delete cloud files.
             if p.stat().st_size>100_000: continue
             b=p.read_bytes(); k=digest(b); receipt=self.shared/'Receipts'/('request-'+k+'.json')
@@ -173,7 +225,12 @@ class Studio:
             data=json.loads(web_bytes('https://pixabay.com/api/videos/?'+urlencode({'key':key,'q':q,'video_type':'film','safesearch':'true','per_page':20}),2_000_000)); atomic(cache,data)
         terms=set(re.findall(r'\w+',q.lower()))-{'and','the','a','of','in','on','with','video'}
         for h in data.get('hits',[]):
-            tags=set(re.findall(r'\w+',h.get('tags','').lower()))
+            raw_tags=h.get('tags','').lower()
+            tags=set(re.findall(r'\w+',raw_tags))
+            tag_match=lambda t: bool(re.search(r'(?<!\w)'+re.escape(t.lower())+r'(?!\w)',raw_tags))
+            if s.get('required_tags') and not any(tag_match(t) for t in s['required_tags']): continue
+            if any(tag_match(t) for t in s.get('exclude_tags',[])): continue
+            if any(tag_match(t) for t in ('3d','animation','animated','cartoon','illustration','ai generated','ai-generated')): continue
             aid='pixabay:'+str(h['id'])
             if h.get('type')!='film' or not terms.intersection(tags) or float(h.get('duration',0))<seconds or self.db.execute('SELECT 1 FROM footage WHERE asset_id=?',(aid,)).fetchone(): continue
             v=h.get('videos',{}); choices=[v.get(x,{}) for x in ['large','medium','small']]
@@ -280,7 +337,9 @@ Style: Test,DejaVu Sans,45,&H00FFFFFF,&H00FFFFFF,&H00111111,&H90000000,-1,0,0,0,
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 '''
-    out=header+dialogue('Head',0,seconds,r'{\fad(100,90)}'+ass_text(scene['headline']))
+    upbeat=scene.get('_upbeat',False)
+    head_effect=r'{\fscx85\fscy85\t(0,170,\fscx100\fscy100)}' if upbeat else r'{\fad(100,90)}'
+    out=header+dialogue('Head',0,min(seconds,2.8) if upbeat else seconds,head_effect+ass_text(scene['headline']))
     if scene.get('stat'): out+=dialogue('Stat',0.25,seconds,r'{\fad(200,90)\fscx85\fscy85\t(0,250,\fscx100\fscy100)}'+ass_text(scene['stat']))
     for start,end,txt in cues: out+=dialogue('Caption',start,end,ass_text(txt))
     out+=dialogue('Source',0,seconds,ass_text(source[:110]))
@@ -331,14 +390,20 @@ def render(studio,r,j,work,fixture=False):
     sources={s['id']:s for s in r['sources']}
     segments=[]; assets=[]; total=0
     for i,scene in enumerate(r['scenes']):
-        inputs=[]
-        for q,txt in enumerate(words(scene['narration'])):
-            out=work/f'voice-{i}-{q}.wav'
-            if fixture:
-                ff('-f','lavfi','-i',f'sine=frequency={360+i*30}:sample_rate=24000','-t',str(max(1.0,len(txt.split())*.4)),'-af','volume=0.6',out)
-            else: voice.synth(txt,out)
-            inputs.append((out,txt))
-        narration=work/f'narration-{i}.wav'; seconds,cues=concat_wave(inputs,narration)
+        upbeat=r.get('style')=='did_you_know_v2'
+        scene=dict(scene,_upbeat=upbeat)
+        narration=work/f'narration-{i}.wav'
+        if upbeat and not fixture:
+            seconds,cues=voice.synth_timed(scene['narration'],narration,hook=i==0)
+        else:
+            inputs=[]
+            for q,txt in enumerate(words(scene['narration'])):
+                out=work/f'voice-{i}-{q}.wav'
+                if fixture:
+                    ff('-f','lavfi','-i',f'sine=frequency={360+i*30}:sample_rate=24000','-t',str(max(1.0,len(txt.split())*.4)),'-af','volume=0.6',out)
+                else: voice.synth(txt,out)
+                inputs.append((out,txt))
+            seconds,cues=concat_wave(inputs,narration)
         # Frame-align duration to avoid cumulative concat drift.
         seconds=round((int(seconds*30)+1)/30,6)
         if seconds<1.5 or seconds>12: raise Blocked('Scene narration duration outside 1.5–12 seconds')
@@ -370,7 +435,7 @@ def render(studio,r,j,work,fixture=False):
     video=work/'video.mp4'
     ff_local(work,'-f','concat','-safe','1','-i',manifest,'-c:v','copy','-af','loudnorm=I=-16:TP=-2:LRA=7','-c:a','aac','-ar','48000','-ac','1','-b:a','128k','-movflags','+faststart',video)
     qc=check_video(video)
-    return {'job_id':j,'title':r['title'],'topic':r['topic'],'status':'fixture_not_publishable' if fixture else 'review','publishable':False,'sha256':hashfile(video),'duration':qc['duration'],'caption':r['caption']+'\n\n'+' '.join(r['hashtags'])+('' if fixture else '\n\nAI-generated narration.'),'hashtags':r['hashtags'],'sources':r['sources'],'assets':assets,'qc':qc,'created_at':now(),'ai_disclosure':'Synthetic narration; disclose when appropriate' if not fixture else 'Synthetic test pattern/audio only','editing_instructions':r['editing_instructions']}
+    return {'job_id':j,'title':r['title'],'topic':r['topic'],'status':'fixture_not_publishable' if fixture else 'review','publishable':False,'sha256':hashfile(video),'duration':qc['duration'],'caption':r['caption']+'\n\n'+' '.join(r['hashtags'])+('' if fixture else '\n\nAI-generated narration.'),'hashtags':r['hashtags'],'sources':r['sources'],'assets':assets,'qc':qc,'created_at':now(),'ai_disclosure':'Synthetic narration; disclose when appropriate' if not fixture else 'Synthetic test pattern/audio only','editing_instructions':r['editing_instructions'],'style':r.get('style','classic')}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
