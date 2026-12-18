@@ -1,7 +1,7 @@
 import copy, json, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
-from studio import Studio, Blocked, Temporary, validate, identity, canon, atomic, hashfile, CHECKS, words
+from studio import Studio, Blocked, Temporary, validate, identity, canon, atomic, hashfile, CHECKS
 
 FIXTURE=json.loads((Path(__file__).resolve().parents[1]/'examples/fixture.json').read_text())
 class StudioTests(unittest.TestCase):
@@ -24,9 +24,9 @@ class StudioTests(unittest.TestCase):
     def test_invalid_request(self):
         with self.assertRaises(Blocked): self.st.submit({'title':'incomplete'})
     def test_footage_dedup(self):
-        self.assertTrue(self.st.reserve_footage('pixabay:1','a','j'))
-        self.assertFalse(self.st.reserve_footage('pixabay:1','b','k'))
-        self.assertFalse(self.st.reserve_footage('pixabay:2','a','k'))
+        self.assertTrue(self.st.reserve_footage('curated:1','a','j'))
+        self.assertFalse(self.st.reserve_footage('curated:1','b','k'))
+        self.assertFalse(self.st.reserve_footage('curated:2','a','k'))
     def test_missing_asset_fails_closed(self):
         j=self.st.submit(self.r)
         self.st.work_once()
@@ -42,7 +42,7 @@ class StudioTests(unittest.TestCase):
         j=self.st.submit(self.r)
         work=self.st.private/'work'/j; work.mkdir()
         p=work/'video.mp4'; p.write_bytes(b'not a real video; state machine unit fixture')
-        m={'job_id':j,'status':'review','sha256':hashfile(p),'publishable':False}
+        m={'job_id':j,'status':'review','sha256':hashfile(p),'publishable':False,'engine':'hyperframes','style':'did_you_know_hyperframes'}
         with self.st.db:
             self.st.db.execute("UPDATE jobs SET state='review',metadata=? WHERE id=?",(canon(m),j))
         self.st.export(j,'Review',m,p)
@@ -60,7 +60,31 @@ class StudioTests(unittest.TestCase):
     def test_single_worker(self):
         self.st.submit(self.r)
         self.assertIsNotNone(self.st.next_job()); self.assertIsNone(self.st.next_job())
-    def test_chunk_size(self):
-        self.assertTrue(all(len(c.split())<=8 for c in words(self.r['narration_script'])))
-
+    def test_legacy_disabled(self):
+        self.r['style']='did_you_know_v2'
+        with self.assertRaises(Blocked): self.st.submit(self.r)
+    def test_no_auto_search(self):
+        self.r['scenes'][1]['query']='food'
+        with self.assertRaises(Blocked): self.st.submit(self.r)
+    def test_caption_mismatch(self):
+        self.r['captions'][0]['text']='Wrong text'
+        with self.assertRaises(Blocked): self.st.submit(self.r)
+    def test_missing_alignment(self):
+        self.r['captions']=[]
+        with self.assertRaises(Blocked): self.st.submit(self.r)
+    def test_old_metadata_rejected(self):
+        j=self.st.submit(self.r)
+        m={'job_id':j,'status':'review','sha256':'x','publishable':False}
+        with self.st.db:
+            self.st.db.execute("UPDATE jobs SET state='review',metadata=? WHERE id=?",(canon(m),j))
+        with self.assertRaises(Blocked): self.st.action({'action':'approve','job_id':j,'sha256':'x','reviewer':'review','checks':{c:True for c in CHECKS}})
+    def test_legacy_migration(self):
+        j=self.st.submit(self.r)
+        legacy=dict(self.r,style='did_you_know_v2')
+        with self.st.db:
+            self.st.db.execute('UPDATE jobs SET request=? WHERE id=?',(canon(legacy),j))
+        self.st.db.close()
+        root=Path(self.tmp.name); self.st=Studio(root/'shared',root/'private')
+        self.assertEqual('failed',self.st.db.execute('SELECT state FROM jobs WHERE id=?',(j,)).fetchone()[0])
+    
 if __name__=='__main__': unittest.main()

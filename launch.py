@@ -1,15 +1,12 @@
 """Interactive local launcher. No credential persistence, no paid services."""
 from pathlib import Path
-import getpass
-import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
-from urllib.parse import urlencode
 
-from studio import Blocked, Voice, read, inroot, web_bytes
+from studio import Blocked, read, inroot
+from hyperframes_render import cli_paths, hf
 
 FOLDER = 'Melon Video Studio'
 REQUIRED = ('Requests', 'Actions', 'Review', 'Completed', 'Failed', 'Receipts')
@@ -58,33 +55,42 @@ def local_setup():
     if not cfg.exists():
         shutil.copyfile(ROOT / 'config.example.json', cfg)
     config = read(cfg)
-    logo = private / config.get('brand_logo', 'logo.png')
-    if not logo.is_file():
-        supplied = Path(input('Paste the path to the official Melon logo PNG: ').strip().strip('"')).expanduser()
-        if supplied.suffix.lower() != '.png' or not supplied.is_file():
-            raise Blocked('Official PNG logo required')
-        # Copy only to the private runtime, never overwrite an existing asset.
-        if config.get('brand_logo', 'logo.png') != 'logo.png':
-            raise Blocked('Use configured brand logo path in private runtime')
-        shutil.copyfile(supplied, logo)
-    inroot(private, config.get('brand_logo', 'logo.png'))
-    if not os.environ.get('PIXABAY_API_KEY'):
-        os.environ['PIXABAY_API_KEY'] = getpass.getpass('Existing Pixabay API key (hidden, not saved): ').strip()
-    if not os.environ.get('PIXABAY_API_KEY'):
-        raise Blocked('Pixabay key missing')
-    # Small read-only request, no video download, no credit purchase.
-    response = json.loads(web_bytes('https://pixabay.com/api/videos/?' + urlencode({
-        'key': os.environ['PIXABAY_API_KEY'], 'q': 'apple', 'video_type': 'film',
-        'safesearch': 'true', 'per_page': 3}), 1_000_000))
-    if not isinstance(response.get('hits'), list):
-        raise Blocked('Pixabay did not return a video search result')
-    print('Pixabay API: OK')
-    with tempfile.TemporaryDirectory(dir=private) as d:
-        sample = Path(d) / 'voice-check.wav'
-        Voice(config).synth('Melon studio local voice check.', sample)
-        if not sample.is_file() or sample.stat().st_size < 1000:
-            raise Blocked('Voice preflight returned no usable audio')
-    print('Local Kokoro voice: OK')
+    original=Path.home()/"Projects"/"melon-video-studio"
+    reference_logo=original/"NanoWater"/"assets"/"melon.png"
+    if reference_logo.is_file():
+        # Source from the actual recovered Reel, not a guessed logo path.
+        logo=private/"original-logo.png"
+        shutil.copyfile(reference_logo,logo)
+        if config.get("brand_logo")!="original-logo.png":
+            config["brand_logo"]="original-logo.png"
+            from studio import atomic
+            atomic(cfg,config)
+    else:
+        logo=private/config.get("brand_logo","logo.png")
+        if not logo.is_file():
+            supplied=Path(input("Paste the official Melon logo PNG path: ").strip().strip('"')).expanduser()
+            if supplied.suffix.lower()!=".png" or not supplied.is_file():
+                raise Blocked("Official PNG logo required")
+            if config.get("brand_logo","logo.png")!="logo.png":
+                raise Blocked("Use the configured logo path in private runtime")
+            shutil.copyfile(supplied,logo)
+    inroot(private,config.get("brand_logo","logo.png"))
+    if not (original/"NanoWater"/"index.html").is_file():
+        raise Blocked("Original HyperFrames studio not found at ~/Projects/melon-video-studio. Do not delete or move the original project.")
+    print("Original studio found. Leaving all existing projects and assets untouched.")
+    try:
+        cli_paths()
+    except Blocked:
+        npm=shutil.which("npm.cmd" if os.name=="nt" else "npm")
+        if not npm: raise Blocked("Node/npm not found; use existing HyperFrames tools")
+        print("Preparing pinned free HyperFrames/GSAP dependencies in the separate queue repository. No paid API.")
+        cmd=[npm,"install","--no-audit","--no-fund"]
+        if os.name=="nt": cmd=["cmd.exe","/d","/c","npm.cmd","install","--no-audit","--no-fund"]
+        if subprocess.call(cmd,cwd=ROOT): raise Blocked("Free HyperFrames package setup failed")
+        cli_paths()
+    hf(["doctor"], ROOT)
+    print("HyperFrames: OK. No API key or default voice required.")
+    print("Only curated HyperFrames requests are accepted.")
     return shared, private
 
 def main():
@@ -99,8 +105,7 @@ def main():
         # Provider exceptions may contain secret URLs: never print untrusted errors.
         print('Setup blocked: ' + (str(exc) if isinstance(exc, Blocked) else type(exc).__name__), file=sys.stderr)
         return 2
-    finally:
-        os.environ.pop('PIXABAY_API_KEY', None)
 
 if __name__ == '__main__':
     sys.exit(main())
+

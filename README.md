@@ -1,114 +1,91 @@
-# Melon video studio
+# Melon video studio — original HyperFrames restoration
 
-Standalone, zero-credit production queue for @themelon.app. This is a **rebuilt** studio, not a recovery of the previous HyperFrames project. It uses a native FFmpeg/ASS template with a local Kokoro voice adapter, Pixabay and a private owned-asset registry. No Instagram credentials, app/website integration, paid API, or publishing code. HyperFrames is not required or currently integrated; the original installation/templates were unavailable.
+**Production engine: HyperFrames 0.10.42 and GSAP.** This worker replaces the rejected Pixabay + FFmpeg/ASS + default Kokoro montage. The founder's original project has been recovered at `%USERPROFILE%\Projects\melon-video-studio`. Its source is not overwritten by this worker.
 
-## Status and requirements
+This repository is a separate queue/renderer, cloned at `%USERPROFILE%\melon-video-studio`. Do not put it inside the Melon app, website, or original studio. No Instagram publishing code, no paid APIs, no stock search, no required API key, no default synthetic voice. FFmpeg is used only for video/audio format checks (and technical test assets); HyperFrames creates and renders the compositions.
 
-- Python 3.11+ (Windows may need the free `tzdata` package), FFmpeg/FFprobe on PATH with libx264/libass, DejaVu Sans font, local Kokoro with its language/voice weights cached, existing Pixabay API key, official Melon logo and/or privately owned clips.
-- Install Kokoro and its dependencies from the official upstream instructions: https://github.com/hexgrad/kokoro (including soundfile/numpy, platform phonemizer dependencies). Test model/voice loading before running the worker. The worker sets Hugging Face offline mode; no paid voice fallback. This repository does not contain weights or a key. No automatic package installation.
-- Pixabay API: https://pixabay.com/api/docs/ and https://pixabay.com/service/license-summary/. Use a valid account/key and obey limits/terms; automated choice is only a candidate. Check that each actual clip is genuine, relevant and cleared for the intended use (including third-party rights). Keep all footage private; never commit it.
-- Google Drive Desktop or an equivalent private sync folder for cross-machine handoff. A single trusted local worker with its SQLite database on a **non-synced** disk. Do not share with the public. Never run multiple workers against different local DBs for the same shared folder.
+## Recovered original workflow
+The directly recovered `NanoWater/index.html` is 44.5s, 1080×1920, with 94 separately timed elements: 14 precisely placed video snippets, scene-specific typographic foregrounds, headline and source treatments, research cards, particle graphic, 10-dot animated ratio, 160ms whip effects, measured subtitle clips and a single pre-mixed `assets/mix.wav` audio track. Original CSS uses Impact/Arial/Georgia, cobalt and yellow, and a short official logo outro. Other topics use distinct colors and visual treatments. The styles and original NanoWater authored HTML/captions/timing are in `templates/` and `original-reference/NanoWater/`. Preserve every original local project. The reference is **not** a new publication or a ready-to-render standalone package, since its original private media is not in Git. Do not reuse the old footage or old script for a new Reel.
 
-## Setup (Windows PowerShell)
-### Quick launcher
-With Google Drive for Desktop signed in and the six folders synced, run the following in a Windows PowerShell window after cloning the repository (or from your existing clone after pulling changes):
-```powershell
-python launch.py
-```
-The launcher detects the dedicated Drive folder or asks for its local path, confirms the folder, initializes the private runtime config if absent, prompts for an official PNG logo if needed, accepts the existing Pixabay key in hidden input (never saves it), checks a read-only Pixabay search and offline Kokoro narration, then starts the worker. It blocks instead of starting on missing prerequisites. The API key is kept in the worker's process environment while running; no key is written to disk. The Windows launch path and real providers have not been tested in the isolated build environment; folder detection has a unit test. Keep the worker window open. No software is installed automatically.
+The uploaded source archive deliberately excluded MP4/WAV/photos/fonts. Cached API-description JSON indicates historical exploration of Kokoro-based services; it does NOT identify the actual voice used to produce NanoWater. No replacement voice is silently chosen. Restore the approved original narration workflow; until confirmed, block new production. Original audio and media must be sourced/reviewed as part of each job. Actual audio is mandatory, matched to narration/caption timestamps.
 
-### Manual setup
-Clone this repository and open it:
-```powershell
-git clone https://github.com/OkmenAli/melon-video-studio.git
-cd melon-video-studio
-python --version
-ffmpeg -version
-ffprobe -version
-```
-Choose a private local runtime folder and a separate synced folder. Change the Drive path to the actual private folder shown on your computer.
-```powershell
-$private = "$HOME\MelonStudioPrivate"
-$shared = "G:\My Drive\Melon Video Studio"
-New-Item -ItemType Directory -Force $private | Out-Null
-Copy-Item config.example.json "$private\config.local.json"
-```
-Place the real official `logo.png` inside the private folder. Edit `config.local.json` privately to set the voice and approved owned clips, if desired. Example owned asset registry (use relative file paths inside the private runtime; never add private paths to the public repository):
-```json
-{"owned_assets":{"farm-2026-001":{"file":"clips/farm-001.mp4","source":"Owned recording, Dec 2026","rights":"Owner confirmed commercial Instagram usage","genuine":true}}}
-```
-Set the API key only in the running shell (input hidden), not in source or chat:
-```powershell
-$secret = Read-Host "Pixabay API key" -AsSecureString
-$env:PIXABAY_API_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
-Remove-Variable secret
-python studio.py --shared "$shared" --private "$private" worker
-```
-Keep the machine powered on. Close the window to stop; use Windows Task Scheduler only after confirming setup, and keep any credential in your own secure local environment. Avoid unexpected charges; use existing/free resources and stop if quota is exhausted.
+## Windows — one-time transition
 
-## Request contract: ChatGPT -> studio
+Stop the old worker (Ctrl+C in its PowerShell window). Then run:
 
-The worker reads JSON files placed in `Requests/` of the private synced folder, in a single trusted account. Upload one file per original topic. Do not set `test_only` on production requests. Full shape is in `examples/fixture.json` (fixture cannot be submitted). For production, use genuine, independently researched evidence and meaningful scene queries, not test text. Fields:
-
-- `title`, `topic`, `caption`, `hashtags` (max 15, total caption <= 2200 including AI narration disclosure), `editing_instructions`.
-- `sources`: 1–12 objects with unique `id`, `title`, HTTPS `url`, `supports` (which exact claim it supports), `accessed` date, `verified: true`. ChatGPT must open the primary sources and fact-check each claim before submission. The validation checks structure and reviewer attestations, not scientific truth.
-- `research_verified: true`, `ai_disclosure: true`.
-- `scenes`: 5–12 objects. Each has `narration`, `visual`, `headline`, `editing`, `source_ids` (matching source IDs), and either `query` (Pixabay search terms) or `owned_asset` (trusted configured ID). Optional `stat` (verified short statistic), `focus_x` and `focus_y` (0–1 crop focus), `transition` (`fade` default or `cut`). Text editing notes are retained for review, not interpreted as arbitrary executable instructions. 65–155 words (aim for about 100–110 words for 50 seconds), up to 25 per scene; `narration_script` must exactly join the scene narrations with single spaces. Use a compelling first headline/narration, compact captions, and short sources. Avoid repetitive topics and scripts.
-- Aim for 50 seconds; allow 30–80 seconds total, including the 2-second branded outro. 80 seconds is the hard maximum. Actual narration timing determines the scene lengths; if outside range the job fails rather than speeding up arbitrarily.
-- Upload to the private Drive folder via ChatGPT; inspect `Receipts/request-<content-hash>.json` for acceptance and deterministic job ID. If the connector cannot upload JSON bytes, save the request in that folder locally. No public repo issue or branch contains production requests.
-
-Local CLI alternatives:
-```powershell
-python studio.py --shared "$shared" --private "$private" submit path\to\request.json
-python studio.py --shared "$shared" --private "$private" once
-python studio.py --shared "$shared" --private "$private" status
-```
-
-## Rendering and review
-
-Worker reserves one job transactionally. A script hash deduplicates normalized identical scripts; asset IDs and exact SHA-256 hashes prevent exact footage reuse, including across jobs on this database. Similar topics/near-duplicate edits and visually altered clips still require editorial review. Each new production day allows at most ten distinct started jobs; retries use backoff, transient errors get up to three attempts, structural/quality/rights failures require a corrected new original request. No low-quality fallback.
-
-Local Kokoro generates measured-duration caption phrases; narration is concatenated with short gaps, and subtitles are burned into the 1080x1920 video. The fixed template provides high-contrast white subtitles, headline, optionally animated statistic, source label, concise fade or cut, and provided brand logo in the outro. Clips are center/focus-cropped without looping. Video is H.264/AAC, 30 fps, yuv420p, fast-start MP4, loudness normalized, then probed and decoded to check format, duration and audio levels. Automatic checks cannot certify pronunciation, truth, crop aesthetics, relevance or rights.
-
-Success yields `Review/<id>/video.mp4` and `metadata.json`. Metadata contains duration, request sources, caption, media provenance, hash, technical QC, status. Metadata is emitted after the MP4; confirm both synced and hash matches. Review actual video/audio, every claim and license. No publishing until explicit review checks pass. Upload a JSON file to `Actions/`:
-```json
-{"action":"approve","job_id":"<id>","sha256":"<video sha256>","reviewer":"ChatGPT actual media review","checks":{"footage_relevance":true,"license_and_rights":true,"no_watermarks":true,"crop":true,"subtitles":true,"audio_pronunciation":true,"claims_and_sources":true,"branding":true,"no_reused_footage":true,"ai_disclosure":true}}
-```
-Set checks true **only after** actual confirmation. Reject otherwise with `{"action":"reject","job_id":"<id>"}`. Approved media is copied to `Completed/<id>/`. Review and Completed may both contain an MP4; delete archival review copies only after keeping the database and needed records. Shared folder space is limited: monitor quotas and archive completed media privately. Preserve SQLite database and receipts. Never delete the DB to retry.
-
-## ChatGPT -> Metricool handoff (no direct publishing by studio)
-
-1. Read Metricool scheduled/published posts and analytics for brand 8817820 first; respect the currently authorized daily **publication** limit and platform rules. Production target is ten/day, not permission to exceed the posting cap. Skip if media, upload or review is unavailable.
-2. Read approved metadata and verify video hash/actual quality. Upload a unique reserve action: `{"action":"reserve","job_id":"<id>","sha256":"<hash>","action_nonce":"<new UUID>"}`. Wait for the matching action receipt in `Receipts/`. Its unique claim is required. The worker refuses a second independently keyed reservation. Re-reading an identical action returns the original receipt, **not authorization to post again**.
-3. Transfer the approved video bytes via a supported private media upload mechanism to Metricool. If Metricool requires a reachable media URL and the private file cannot be transferred, stop; never make Drive public or assume Dropbox/Drive preview links are playable media URLs. No live transfer has been proven here.
-4. Use Instagram **TRIAL_REEL**, `autoPublish: true`, `shareTrialAutomatically: false`, no main-feed sharing, no extra spend, appropriate AI disclosure. Verify success with Metricool and obtain the confirmed post ID. Then submit `{"action":"confirm","job_id":"<id>","claim":"<claim>","metricool_id":"<confirmed id>","url":"<confirmed url, if returned>"}`. Never invent results. The action receipt/SQLite state is authoritative; media metadata is an immutable approval snapshot.
-5. If scheduling fails or is uncertain, leave reservation locked. Inspect Metricool history before taking any action. Do not retry automatically. The conservative lock prevents accidental duplicate publication; a manual database reconciliation by the owner is needed after verifying no post exists. Worker never contacts Metricool. As of initial testing, Drive authentication and Metricool media transfer were not available, so this handoff is not yet demonstrated.
-
-## Testing and recovery
-
-```powershell
-python -m unittest discover -s tests -v
-python studio.py --shared "$shared" --private "$private" fixture examples/fixture.json
-```
-Fixture creates a 30–50 second synthetic technical MP4 locally under the private runtime, with test-pattern video and tones, marked DO NOT PUBLISH. It never enters the production queue or Completed. It tests rendering, hard captions, format and audio signal, not genuine footage, natural narration, factual accuracy or brand identity. Use separate test folders if testing a live setup.
-
-`Failed/` contains actionable reasons; `status` lists job states. Logs are in the SQLite events table. After verified worker termination, recover a stranded render by ID using `recover <id> --worker-stopped`. Do not recover reservations this way. Back up local DB, config, licensed evidence and media hashes securely; losing the DB loses deduplication history. Only one trusted user/account may write to Requests and Actions; anyone with write access could fake a review. Keep the sync folder private and restrict access.
-
-## Initial validation
-- 9 unit tests cover request guards, exact duplicate detection, unavailable assets, retries, review gates, reserve/confirm, single-worker lock and cue length.
-- Rendered and visually sampled a 38.416-second 1080×1920 H.264/AAC 30fps synthetic fixture. Full decode passed; signal RMS -15.53 dBFS / peak -5.60 dBFS.
-- Actual Pixabay requests, local Kokoro model, official logo, stock footage commercial rights, true pronunciation, Google Drive synchronization and Metricool upload are **not tested** in this isolated host. A production run must pass real review before it is publishable.
-
-## Upbeat “DID YOU KNOW?!” format (V2)
-
-Requests with `"style":"did_you_know_v2"` must begin the narration with "Did you know", contain 7–12 brief scenes, use hard cuts, and include `required_tags` for each stock-footage query. Optional `exclude_tags` block irrelevant footage; animated/cartoon tags are filtered. Upload these requests inside the private `Requests/V2/` subfolder: old workers do not consume this nested queue. The upgraded worker consumes both queues. Use a fresh script and job ID to replace rejected videos; do not reuse their footage.
-
-V2 generates each full scene in one local Kokoro call for more fluid phrasing, instead of synthesizing arbitrary eight-word chunks. It uses Kokoro English token timestamps for short captions, checks the reconstructed caption wording against the script, animates the opening headline, and makes hard cuts. Spell numbers/acronyms out in narration. Optional private config settings: `energetic_speed` (default 1.16, clipped to 1.0–1.3) and `energetic_voice` (defaults to existing configured cached voice). Only use voices already cached locally; no paid model or download is added. Actual audio still requires listening and approval; token alignment does not verify pronunciation or voice expressiveness. Tag filters are not visual proof; reject irrelevant or incorrectly labelled footage. No background music is added unless a separately approved, properly licensed track is available and integrated. The existing template and classic queue remain supported.
-
-To activate a revision on a running Windows studio, stop the worker with Ctrl+C while idle, then in the existing clone:
 ```powershell
 cd "$HOME\melon-video-studio"
 git pull
 py -3.11 launch.py
 ```
-Do not reset the database or launch a second worker. Keep the private config, assets and key private. Review V2 exports before publication. Technical validation and mock timestamp tests do not certify real-world narration quality.
+
+The launcher verifies the original project and existing private Drive handoff. If the pinned free npm packages aren't available in this queue repository it runs a free dependency install once. No API key required. Keep this window open. The original studio is left unchanged. The launcher copies the actual original NanoWater logo privately when available, without exposing it in Git. The local SQLite database and prior receipts remain; old queued/review/ready/rendering versions are blocked, not deleted. Already scheduled/reserved history stays intact. Never run old and new workers against the same database concurrently.
+
+To inventory a recovered native composition locally without rendering or altering anything:
+
+```powershell
+py -3.11 original_native.py NanoWater
+```
+
+To make a **private test** of the actual original NanoWater composition (not a new Reel):
+```powershell
+py -3.11 original_native.py NanoWater --render-test
+```
+This snapshots referenced local media and HTML into `%USERPROFILE%\MelonStudioPrivate\original-tests\` and substitutes a local GSAP package for the historical CDN. No public sharing.
+
+## Automated private production handoff
+
+The trusted writer is ChatGPT or the original Codex authoring workflow. Use the existing private synchronized Drive folder, containing Requests, Actions, Review, Completed, Failed, Receipts. New requests go **only** in `Requests/HyperFrames/<name>.json`. Old root and V2 requests are never ingested. The queue does not automatically download arbitrary internet urls, serve files publicly, or select stock from a keyword search.
+
+Provide a **fully authored**, fact-checked and timed request:
+- `style: "did_you_know_hyperframes"`, title, topic, caption, hashtags, editing_instructions, research_verified: true, ai_disclosure: true (disclosure reviewed; actual metadata specifies synthetic narration status).
+- `sources`: unique id, title, HTTPS URL, exact supporting claim, accessed date, verified: true. Open and verify primary sources before submitting. No fabricated or misleading health claims.
+- `narration_script`: actual spoken transcript, 65–155 words, joined from nonempty scene narration. Start enthusiastically with **Did you know?!**.
+- `scenes`: 12–36 distinct editorial beats, each with measured start/end (contiguous, 0.65–8s), kind, kicker, concise headline, narration (may be empty for a visual-only beat), visual and editing notes, source_ids, optional focus_x/y and media_start. 28–78s before the 2s branded outro. Six or more unique genuine footage beats and at least four scene types.
+  * hook / footage: curated video asset_id, crop focus and trim; fast 0.8–2s cuts are preferred.
+  * paper: source screenshot asset_id, legible paper title/citation. No fake article.
+  * stat: exact sourced stat, stat_context, optional ratio; decile ratios get a 10-dot diagram, not rounded misrepresentations.
+  * compare: items with two curated product photo asset_id and labels.
+  * product / diagram: genuine verified product photo or source visual asset_id.
+  * reveal: short animated headline over editorial color, no substitute stock.
+- `narration_asset`: reviewed original-style complete voice recording. `music_asset` licensed music bed or `mixed_audio_asset` reviewed original-style full mix bound by voice SHA and script. Do not use both. `captions` array of measured {start,end,text}, non-overlapping short phrases matching actual recording. Using original local Whisper or real measured alignment is permitted; estimating timestamps/word proportions is not.
+- Every asset must be curated, relevant, rights-cleared with source and SHA-256. No Pixabay. No copyrighted repost, no fake genuine footage, no previous footage reuse. Research/product screenshots must have lawful provenance for intended use.
+
+Job ID is deterministic: first 32 hex of SHA-256 of normalized lowercase, whitespace-separated word tokens in the joined spoken transcript (see identity in studio.py). To transfer assets without editing private config, create `Requests/HyperFrames/Media/<id>/manifest.json` and its asset files in the same private directory before the job is submitted. Manifest schema:
+```json
+{
+  "job_id": "<id>",
+  "assets": {
+    "<unique-asset-id>": {
+      "kind": "footage",
+      "file": "clip.mp4",
+      "source": "Actual original creator or verified source URL",
+      "rights": "Actual applicable license and intended-use permission evidence",
+      "sha256": "<sha256>",
+      "reviewed": true,
+      "genuine": true
+    }
+  }
+}
+```
+`kind` may be footage (MP4/MOV/WebM), paper/product_photo (PNG/JPG), narration/music/mix (WAV/MP3/M4A). Narration additionally requires `transcript`, the exact `captions` array, `voice_reviewed:true`, and a boolean `synthetic`. Mix additionally requires `voice_sha256` and `transcript`. For local assets, use `curated_assets` in private config with the same fields and local relative paths. Never put assets or private configs in the public repo. The production request is data-only; uploaded arbitrary HTML or JS is not executed. Complete authorized media must be paired with the fully timed scene request. If the exact audio or any required asset is unavailable, stop, report it; don't generate a low-quality replacement.
+
+## Render & review
+The worker renders a unique HyperFrames composition using the recovered NanoWater source CSS/GSAP structure, with separate timeline layers for footage, graphics, citations, transitions and captions. It checks layout, browser validation and H.264/AAC 1080×1920 30 FPS, 30–80s, audio decode and levels. Source/voice appropriateness, rights, pronunciation, genuine footage, visual quality and actual logo require actual review; an automated test does NOT certify them.
+
+`Review/<id>/video.mp4` and `metadata.json` are exported only after actual rendering and technical checks. Metadata contains engine, style, checksum, sources, caption, duration, assets and branding hash. Verify the actual whole video and pronunciation/audio before approving. Never approve a prior version, duplicate, unverified item or technical test.
+
+```json
+{"action":"approve","job_id":"<id>","sha256":"<video SHA256>","reviewer":"ChatGPT actual media review","checks":{"footage_relevance":true,"license_and_rights":true,"no_watermarks":true,"crop":true,"subtitles":true,"audio_pronunciation":true,"claims_and_sources":true,"branding":true,"no_reused_footage":true,"ai_disclosure":true}}
+```
+Place JSON in Actions; only set flags actually verified. Reject via `{"action":"reject","job_id":"<id>"}`. Approved video is in Completed with matching checksum and approval receipt. Reserve once via `{"action":"reserve","job_id":"<id>","sha256":"<hash>","action_nonce":"<new UUID>"}`, read reserved receipt and claim. Check Metricool before scheduling. Only TRIAL_REEL, autoPublish true, shareTrialAutomatically false, approved caption, appropriate AI disclosure, at most 6 including prior trial posts per Toronto calendar day. Private media upload only; if unsupported, stop rather than making Drive public. Confirm only after Metricool success via `{"action":"confirm","job_id":"<id>","claim":"<claim>","metricool_id":"<confirmed ID>","url":"<confirmed planner URL>"}`. Do not automatically retry ambiguous publication.
+
+## Tests
+
+```powershell
+py -3.11 -m unittest discover -s tests -v
+py -3.11 preview_hyperframes.py "$HOME\MelonStudioPrivate\style-test" --render
+py -3.11 integration_test.py "$HOME\MelonStudioPrivate\fixture-test"
+```
+
+Validation on isolated host: 15 unit tests passed; 12-second style preview passed browser/contrast and 10-sample layout checks; 42-second native HyperFrames fixture rendered 1080×1920 H.264/AAC, 30 FPS; complete decode and audio signal passed. The fixture is not evidence of real narration quality or rights. The technical previews have marked placeholder media and/or test tones, never enter Review or Completed, and must not be published. Unit tests cover failures, retries, previous renderer quarantine, duplicate prevention and approval/claim checks. The original source archive is not a complete audio/media backup; a genuine new production Reel remains blocked until the original voice settings or an actually reviewed matching voice recording and relevant licensed media are available. The renderer cannot invent those missing assets. Zero additional spend.
