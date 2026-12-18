@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+config.local.json
+private/
+assets/
+work/
+shared/
+*.sqlite*
+*.mp4
+*.mov
+*.wav
+*.log
+__pycache__/
+.venv/
+node_modules/

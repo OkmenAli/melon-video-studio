@@ -1,0 +1,75 @@
+{
+  "title": "Technical test only",
+  "topic": "Studio smoke test",
+  "caption": "Technical smoke test \u2014 DO NOT PUBLISH",
+  "hashtags": [
+    "#Test"
+  ],
+  "editing_instructions": "Technical fixture: synthetic bars and tones, not a documentary.",
+  "sources": [
+    {
+      "id": "test",
+      "title": "Melon studio test specification",
+      "url": "https://github.com/OkmenAli/melon-video-studio",
+      "supports": "Internal software test only, not food research",
+      "accessed": "2026-12-17",
+      "verified": true
+    }
+  ],
+  "scenes": [
+    {
+      "narration": "This technical test checks the first scene and shows readable captions within the vertical video frame.",
+      "visual": "Synthetic test pattern, not real footage",
+      "headline": "QUEUE TEST",
+      "editing": "Quick fade and high contrast captions",
+      "query": "technical test",
+      "source_ids": [
+        "test"
+      ]
+    },
+    {
+      "narration": "The production queue connects structured requests to a rendering worker and records the status of each job.",
+      "visual": "Synthetic test pattern, not real footage",
+      "headline": "TIMING CHECK",
+      "editing": "Quick fade and high contrast captions",
+      "query": "technical test",
+      "source_ids": [
+        "test"
+      ]
+    },
+    {
+      "narration": "Each completed scene receives timing information from its separate audio segments before the files are joined.",
+      "visual": "Synthetic test pattern, not real footage",
+      "headline": "CAPTION CHECK",
+      "editing": "Quick fade and high contrast captions",
+      "query": "technical test",
+      "source_ids": [
+        "test"
+      ]
+    },
+    {
+      "narration": "The quality gate checks the resolution and frame rate and looks for missing or silent audio tracks.",
+      "visual": "Synthetic test pattern, not real footage",
+      "headline": "FORMAT CHECK",
+      "editing": "Quick fade and high contrast captions",
+      "query": "technical test",
+      "source_ids": [
+        "test"
+      ]
+    },
+    {
+      "narration": "Only genuine licensed footage and verified narration can pass the review gate for a real social media reel.",
+      "visual": "Synthetic test pattern, not real footage",
+      "headline": "REVIEW REQUIRED",
+      "editing": "Quick fade and high contrast captions",
+      "query": "technical test",
+      "source_ids": [
+        "test"
+      ]
+    }
+  ],
+  "narration_script": "This technical test checks the first scene and shows readable captions within the vertical video frame. The production queue connects structured requests to a rendering worker and records the status of each job. Each completed scene receives timing information from its separate audio segments before the files are joined. The quality gate checks the resolution and frame rate and looks for missing or silent audio tracks. Only genuine licensed footage and verified narration can pass the review gate for a real social media reel.",
+  "research_verified": true,
+  "ai_disclosure": true,
+  "test_only": true
+}
