@@ -10,6 +10,14 @@ Standalone, zero-credit production queue for @themelon.app. This is a **rebuilt*
 - Google Drive Desktop or an equivalent private sync folder for cross-machine handoff. A single trusted local worker with its SQLite database on a **non-synced** disk. Do not share with the public. Never run multiple workers against different local DBs for the same shared folder.
 
 ## Setup (Windows PowerShell)
+### Quick launcher
+With Google Drive for Desktop signed in and the six folders synced, run the following in a Windows PowerShell window after cloning the repository (or from your existing clone after pulling changes):
+```powershell
+python launch.py
+```
+The launcher detects the dedicated Drive folder or asks for its local path, confirms the folder, initializes the private runtime config if absent, prompts for an official PNG logo if needed, accepts the existing Pixabay key in hidden input (never saves it), checks a read-only Pixabay search and offline Kokoro narration, then starts the worker. It blocks instead of starting on missing prerequisites. The API key is kept in the worker's process environment while running; no key is written to disk. The Windows launch path and real providers have not been tested in the isolated build environment; folder detection has a unit test. Keep the worker window open. No software is installed automatically.
+
+### Manual setup
 Clone this repository and open it:
 ```powershell
 git clone https://github.com/OkmenAli/melon-video-studio.git
