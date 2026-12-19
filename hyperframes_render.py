@@ -6,10 +6,11 @@ comes from the original voice recording + transcript; no estimated timings.
 """
 import html, json, math, os, re, shutil, subprocess
 from pathlib import Path
+from style_profiles import STYLES, LEGACY_STYLE, EVIDENCE_STYLE, FORMATS, is_evidence, outro_seconds, beat_bounds, bounds
 
 ROOT = Path(__file__).resolve().parent
 ENGINE = "hyperframes"
-STYLE = "did_you_know_hyperframes"
+STYLE = LEGACY_STYLE
 KINDS = {"hook", "footage", "paper", "stat", "compare", "reveal", "product", "diagram"}
 ASSET_ID = re.compile(r"[A-Za-z0-9_.-]{1,100}")
 
@@ -32,9 +33,20 @@ def label(x, limit, field):
     return x
 
 def validate_hf(r):
-    if r.get("style") != STYLE: fail("Legacy renderer disabled. Submit a HyperFrames request.")
-    if not 12 <= len(r.get("scenes", [])) <= 36: fail("Use 12–36 independent editorial beats with curated visuals")
-    if not normalized(r["scenes"][0]["narration"]).startswith("did you know "): fail("Narration must begin Did you know?!")
+    if r.get("style") not in STYLES: fail("Legacy non-HyperFrames renderer disabled. Submit a supported HyperFrames request.")
+    evidence=is_evidence(r)
+    lo,hi=beat_bounds(r)
+    if not lo <= len(r.get("scenes", [])) <= hi: fail(f"Use {lo}–{hi} independent editorial beats with curated visuals")
+    if evidence:
+        if not isinstance(r.get("format"),str) or r["format"] not in FORMATS: fail("Select a supported evidence-first format")
+        first=r["scenes"][0]
+        if not first.get("narration","").strip() or not 2<=len(normalized(first.get("headline","")).split())<=9 or not finite_num(first.get("end")) or first["end"]>2.0:
+            fail("Evidence-first hook needs immediate spoken subject, 2–9 concrete headline words, and at most 2 seconds")
+        if normalized(first["headline"]) in {"did you know","food facts","know your food","the truth","watch this","you wont believe"}:
+            fail("First-frame headline must name the specific product, question or result")
+        label(r.get("payoff"),180,"concrete payoff")
+        label(r.get("production_angle"),180,"original production angle")
+    elif not normalized(r["scenes"][0]["narration"]).startswith("did you know "): fail("Classic narration must begin Did you know?!")
     require_id(r.get("narration_asset"))
     if r.get("music_asset") is not None: require_id(r["music_asset"])
     if r.get("mixed_audio_asset") is not None: require_id(r["mixed_audio_asset"])
@@ -67,8 +79,14 @@ def validate_hf(r):
             for item in s["items"]:
                 require_id(item.get("asset_id")); label(item.get("label"),36,"comparison label")
         narration_script.append(s["narration"])
-    if not 28<=end<=78: fail("Measured narration must fit 28–78 seconds before two-second outro")
-    if footage<6 or len(kinds)<4: fail("Use at least six genuine footage scenes and four scene kinds")
+    lo,hi=bounds(r)
+    if not lo<=end<=hi: fail(f"Measured narration must fit {lo}–{hi} seconds before the short outro")
+    if evidence:
+        if footage<3 or not (FORMATS[r["format"]]["required"] & kinds): fail("Use at least three genuine footage beats and format-specific visual evidence")
+        if r["format"] in {"physical_demo","local_story"} and footage<4: fail("Demo and local stories need four or more distinct genuine footage beats")
+        ids=[aid for s in r["scenes"] for aid in ([s["asset_id"]] if s["kind"] in {"hook","footage","paper","product","diagram"} else [x["asset_id"] for x in s["items"]] if s["kind"]=="compare" else [])]
+        if len(ids)!=len(set(ids)): fail("Each evidence-first visual must have its own curated asset")
+    elif footage<6 or len(kinds)<4: fail("Use at least six genuine footage scenes and four scene kinds")
     cue_end=0
     cue_text=[]
     cues=r.get("captions")
@@ -119,9 +137,12 @@ def prepare(project):
 def esc(x): return html.escape(str(x),quote=True)
 def dt(id,a,d,track): return f'id="{id}" class="clip" data-start="{a:.6f}" data-duration="{d:.6f}" data-track-index="{track}"'
 
-def author(project,scenes,captions,duration,narration=None,music=None,logo=None,test=False):
-    from original_style import author_original
+def author(project,scenes,captions,duration,narration=None,music=None,logo=None,test=False,style=STYLE,format=None):
     prepare(project)
+    if style==EVIDENCE_STYLE:
+        from evidence_style import author_evidence
+        return author_evidence(project,scenes,captions,duration,narration,music,logo,test,format)
+    from original_style import author_original
     return author_original(project,scenes,captions,duration,narration,music,logo,test)
 
 def render(studio,r,j,work):
@@ -169,16 +190,16 @@ def render(studio,r,j,work):
     if voice_entry.get("transcript")!=r["narration_script"] or voice_entry.get("captions")!=r["captions"] or voice_entry.get("voice_reviewed") is not True:
         fail("Original/approved narration and timestamped actual transcript must match; no substitute TTS")
     if voice_entry.get("synthetic") is not True and voice_entry.get("synthetic") is not False: fail("Declare narration disclosure status")
-    end=r["scenes"][-1]["end"]
+    end=r["scenes"][-1]["end"]; outro=outro_seconds(r); total=end+outro
     if abs(media_duration(voice_path)-end)>.25: fail("Narration duration does not match scene timing")
     narration=copy_asset(r["narration_asset"],{"narration"})
-    music=copy_asset(r["music_asset"],{"music"},end+2) if r.get("music_asset") else None
-    if not music and not r.get("mixed_audio_asset"): fail("Use the original licensed music bed or a reviewed properly licensed track; no generic substitute")
+    music=copy_asset(r["music_asset"],{"music"},total) if r.get("music_asset") else None
+    if not is_evidence(r) and not music and not r.get("mixed_audio_asset"): fail("Use the original licensed music bed or a reviewed properly licensed track; no generic substitute")
     if r.get("mixed_audio_asset"):
         if r.get("music_asset"): fail("Choose either the original premix or a separate music track")
         mix_entry,mp,sha=locate(r["mixed_audio_asset"],{"mix"})
         if mix_entry.get("voice_sha256")!=voice_sha or mix_entry.get("transcript")!=r["narration_script"]: fail("Mixed audio must match the reviewed narration")
-        if abs(media_duration(mp)-(end+2))>.25: fail("Mixed audio duration differs from project duration")
+        if abs(media_duration(mp)-total)>.25: fail("Mixed audio duration differs from project duration")
         narration=copy_asset(r["mixed_audio_asset"],{"mix"})
         music=None
     actual=[]
@@ -193,11 +214,12 @@ def render(studio,r,j,work):
             s["items"]=[dict(x,media=copy_asset(x["asset_id"],{"product_photo"},unique=True)) for x in s["items"]]
         actual.append(s)
     logo_path=inroot(studio.private,studio.cfg.get("brand_logo","logo.png")); shutil.copyfile(logo_path,project/"logo.png")
-    author(project,actual,r["captions"],end+2,narration,music,"logo.png",test=r.get("test_only") is True)
+    author(project,actual,r["captions"],total,narration,music,"logo.png",test=r.get("test_only") is True,style=r["style"],format=r.get("format"))
     video=work/"video.mp4"
     hf(["lint","."],project)
     hf(["validate","."],project,600)
     hf(["inspect",".","--samples","15","--strict"],project,600)
     hf(["render",".","--output",video,"--fps","30","--quality","high","--strict","--no-best-effort","--refuse-outside-files"],project,3600)
-    qc=check_video(video)
-    return {"job_id":j,"title":r["title"],"topic":r["topic"],"status":"fixture_not_publishable" if r.get("test_only") else "review","publishable":False,"sha256":hashfile(video),"duration":qc["duration"],"caption":r["caption"]+"\n\n"+" ".join(r["hashtags"])+("\n\nAI-generated narration." if voice_entry["synthetic"] else ""),"hashtags":r["hashtags"],"sources":r["sources"],"assets":assets,"qc":qc,"created_at":now(),"ai_disclosure":voice_entry["synthetic"],"editing_instructions":r["editing_instructions"],"style":STYLE,"engine":ENGINE,"composition_style":"original-nanowater","logo_sha256":hashfile(logo_path)}
+    lo,hi=bounds(r)
+    qc=check_video(video,min_duration=lo+outro,max_duration=hi+outro,expected_duration=total)
+    return {"job_id":j,"title":r["title"],"topic":r["topic"],"status":"fixture_not_publishable" if r.get("test_only") else "review","publishable":False,"sha256":hashfile(video),"duration":qc["duration"],"caption":r["caption"]+"\n\n"+" ".join(r["hashtags"])+("\n\nAI-generated narration." if voice_entry["synthetic"] else ""),"hashtags":r["hashtags"],"sources":r["sources"],"assets":assets,"qc":qc,"created_at":now(),"ai_disclosure":voice_entry["synthetic"],"editing_instructions":r["editing_instructions"],"style":r["style"],"format":r.get("format","classic_documentary"),"production_angle":r.get("production_angle"),"payoff":r.get("payoff"),"engine":ENGINE,"composition_style":"evidence-first" if is_evidence(r) else "original-nanowater","logo_sha256":hashfile(logo_path)}

@@ -3,6 +3,7 @@ import argparse, datetime as dt, hashlib, json, os, re, shutil, sqlite3, subproc
 from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
+from style_profiles import STYLES, EVIDENCE_STYLE, beat_bounds, word_bounds, bounds, outro_seconds
 
 TZ = ZoneInfo('America/Toronto')
 CHECKS = ('footage_relevance','license_and_rights','no_watermarks','crop','subtitles','audio_pronunciation','claims_and_sources','branding','no_reused_footage','ai_disclosure')
@@ -43,7 +44,8 @@ def validate(r):
         ids.add(s['id'])
         if s.get('verified') is not True: raise Blocked('Source not marked verified by researcher')
     scenes=r.get('scenes')
-    if not isinstance(scenes,list) or not 12<=len(scenes)<=36: raise Blocked('Use 12–36 editorial beats')
+    lo,hi=beat_bounds(r)
+    if not isinstance(scenes,list) or not lo<=len(scenes)<=hi: raise Blocked(f'Use {lo}–{hi} editorial beats')
     for i,s in enumerate(scenes):
         if not isinstance(s,dict): raise Blocked('Invalid scene')
         for k,n in [('visual',200),('headline',70),('editing',300)]: safe_text(s.get(k),n,k)
@@ -55,7 +57,8 @@ def validate(r):
             v=s.get(k,.5)
             if isinstance(v,bool) or not isinstance(v,(float,int)) or not 0<=v<=1: raise Blocked('Invalid crop focus')
     if r.get('narration_script')!=' '.join(s['narration'] for s in scenes if s['narration']): raise Blocked('Narration script must equal scene narration joined with spaces')
-    if not 65<=len(r['narration_script'].split())<=155: raise Blocked('Narration should be 65–155 words')
+    lo,hi=word_bounds(r)
+    if not lo<=len(r['narration_script'].split())<=hi: raise Blocked(f'Narration should be {lo}–{hi} words; use natural measured timing')
     if r.get('research_verified') is not True: raise Blocked('Research verification required')
     if r.get('ai_disclosure') is not True: raise Blocked('Synthetic narration disclosure required')
     from hyperframes_render import validate_hf
@@ -98,7 +101,7 @@ class Studio:
         # variants without altering already scheduled/reserved publication records.
         with self.db:
             for row in self.db.execute("SELECT id,request,state FROM jobs WHERE state IN ('queued','review','ready','rendering')").fetchall():
-                if read_json(row['request']).get('style')!='did_you_know_hyperframes':
+                if read_json(row['request']).get('style') not in STYLES:
                     self.db.execute("UPDATE jobs SET state='failed',error='Legacy renderer disabled by founder' WHERE id=?",(row['id'],))
                     self.log(row['id'],'legacy renderer disabled')
     def log(self,j,msg): self.db.execute('INSERT INTO events VALUES(?,?,?)',(now(),j,msg))
@@ -177,7 +180,7 @@ class Studio:
             row=self.db.execute('SELECT * FROM jobs WHERE id=?',(j,)).fetchone()
             if not row: raise Blocked('Unknown job')
             meta=read_json(row['metadata']) if row['metadata'] else None
-            if kind in ('approve','reserve') and (not meta or meta.get('engine')!='hyperframes' or meta.get('style')!='did_you_know_hyperframes'):
+            if kind in ('approve','reserve') and (not meta or meta.get('engine')!='hyperframes' or meta.get('style') not in STYLES or meta.get('style')!=read_json(row['request']).get('style')):
                 raise Blocked('Only verified HyperFrames renders may be approved or reserved')
             if kind=='approve' and row['state']=='review':
                 if not isinstance(a.get('checks'),dict) or any(a['checks'].get(c) is not True for c in CHECKS) or a.get('sha256')!=meta['sha256'] or not a.get('reviewer'): raise Blocked('All review checks and matching hash required')
@@ -198,11 +201,11 @@ class Studio:
 
 def read_json(s): return json.loads(s)
 
-def check_video(p):
+def check_video(p, min_duration=30, max_duration=80, expected_duration=None):
     info=probe(p); streams=info['streams']; v=next((s for s in streams if s['codec_type']=='video'),{}); a=next((s for s in streams if s['codec_type']=='audio'),{})
     d=float(info['format']['duration'])
     from fractions import Fraction
-    if (v.get('width'),v.get('height'),v.get('codec_name'),v.get('pix_fmt'))!=(1080,1920,'h264','yuv420p') or Fraction(v.get('avg_frame_rate','0/1'))!=30 or a.get('codec_name')!='aac' or not 30<=d<=80: raise Blocked('Video format/duration failed QC')
+    if (v.get('width'),v.get('height'),v.get('codec_name'),v.get('pix_fmt'))!=(1080,1920,'h264','yuv420p') or Fraction(v.get('avg_frame_rate','0/1'))!=30 or a.get('codec_name')!='aac' or not min_duration-.04<=d<=max_duration+.04 or (expected_duration is not None and abs(d-expected_duration)>.15): raise Blocked('Video format/duration failed QC')
     run(['ffmpeg','-v','error','-xerror','-i',p,'-f','null','-'],timeout=300)
     pcm=subprocess.run(['ffmpeg','-v','error','-i',str(p),'-vn','-f','s16le','-ac','1','-ar','16000','-'],capture_output=True,timeout=300,check=True).stdout
     import array, math

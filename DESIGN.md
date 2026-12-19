@@ -12,3 +12,20 @@ Energetic investigative explainer. Full-bleed, deliberately chosen real footage;
 Barlow Condensed bold italic with bold weights for headline/emphasis; use the same family at a readable weight for subtitles, labels and evidence. Optional private font file may restore exact original typography.
 ## What NOT to Do
 No automatic stock query, no random filler, no generic stock montage, no robotic default voice, no fake research-paper design masquerading as real research, no watermark. No unsupported health claims; sources must match the actual narration. Never imitate someone else's voice without consent.
+
+## Evidence-first (default for new retention experiments)
+Preserve the classic documentary template for intentional longer explainers.
+New reels use real footage as the primary visual, not giant decorative titles.
+Opening: show the actual product, unusual detail, action or person at frame zero;
+a short concrete headline is immediately legible. No compulsory catchphrase.
+Use a restrained dark-green/yellow highlight, cream evidence cards with real
+packaging/price/receipt screenshots, white captions on dark green, and original
+Melon logo for 1.2 seconds at the end. Use the installed Barlow Condensed headline
+font and readable existing Arial captions, matched to the original brand.
+Palette: #102717 dark green/ink; #f8e24b emphasis; #fcfaf0 cream;
+#ffffff white; #071b3b documentary stats only. Keep product labels and faces
+visible. Use short motivated covers/whips on scene changes; slower for local maker
+stories. No generic breaking-news banners, stock filler, alarmist claims, animated
+fake product labels, invented reactions, canned "Did you know?!" opener or loud
+music that obscures narration. Attribution/disclosure belongs in metadata and
+caption/platform settings as appropriate, not an unnecessary outro banner.
