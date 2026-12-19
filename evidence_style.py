@@ -38,9 +38,9 @@ body,main{position:absolute;inset:0;background:#102717;font-family:Arial,sans-se
 .reveal{background:#fcfaf0;color:#102717}
 .reveal .content{justify-content:center}
 .reveal .heading{font-size:112px}
-.citation{position:absolute;left:80px;right:115px;top:1508px;text-align:center}
+.citation-layer{z-index:5;pointer-events:none}.citation{position:absolute;left:80px;right:115px;top:1575px;text-align:center}
 .citation span{display:inline-block;background:#102717;color:white;font:bold 28px/1.25 Arial;padding:10px 18px;border-radius:5px;max-width:880px;text-wrap:balance;overflow-wrap:anywhere}
-.caption{position:absolute;inset:0;z-index:7;display:flex;justify-content:center;align-items:flex-start;padding:1290px 125px 0 65px;pointer-events:none}
+.caption{position:absolute;inset:auto 125px auto 65px;top:1290px;width:auto;height:auto;overflow:visible;z-index:7;display:flex;justify-content:center;align-items:flex-start;pointer-events:none}
 .caption span{background:#102717;color:#fff;font:bold 58px/1.15 Arial;letter-spacing:-.03em;max-width:890px;display:inline-block;padding:14px 24px 17px;border-radius:12px;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
 .caption strong{color:#f8e24b}
 .outro{background:#fcfaf0;color:#102717;z-index:3}
@@ -93,7 +93,7 @@ def author_evidence(project,scenes,captions,duration,narration=None,music=None,l
         parts.append(f'<section {clip(uid,a,b,3,"overlay "+klass)}><div class="content">{inner}</div></section>')
         # Cite claims on actual evidence cards, unobtrusive in the opening and footage.
         if src and k not in {"hook","footage"}:
-            parts.append(f'<div {clip("cite"+str(i),a,b,5)}><div class="citation"><span>{e(src[:120])}</span></div></div>')
+            parts.append(f'<div {clip("cite"+str(i),a,b,5,"citation-layer")}><div class="citation"><span>{e(src[:120])}</span></div></div>')
         t=a+min(.10,span*.12)
         # The hook is intentionally legible on frame 0; entrance adds emphasis,
         # not a blank title reveal. Other layouts enter with very short movement.
